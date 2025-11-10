@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Mobile Snake Game</title>
+    
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f0f0f0;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            /* Prevents pull-to-refresh and overscroll bounce */
+            overscroll-behavior: none;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            margin: 0.5rem 0;
+        }
+
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+            overflow: hidden;
+            background: white;
+            /* Constrain size on larger screens */
+            max-width: 90vw;
+            max-height: 90vh;
+        }
+
+        canvas {
+            background-color: #2c3e50;
+            /* Make canvas responsive but keep 1:1 aspect ratio */
+            width: 100%;
+            max-width: 400px; /* Max size of the game board */
+            aspect-ratio: 1 / 1;
+        }
+
+        #controls {
+            display: grid;
+            grid-template-areas:
+                ".     up     ."
+                "left  .      right"
+                ".     down   .";
+            gap: 10px;
+            padding: 20px;
+            background-color: #ecf0f1;
+            width: 100%;
+            box-sizing: border-box; /* Include padding in width */
+            max-width: 400px;
+        }
+
+        .control-btn {
+            font-size: 1.5rem;
+            padding: 15px;
+            border: none;
+            border-radius: 8px;
+            background-color: #3498db;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            
+            /* Prevents text selection on rapid taps */
+            user-select: none;
+            /* Prevents zoom on double-tap */
+            touch-action: manipulation; 
+        }
+
+        .control-btn:active {
+            background-color: #2980b9;
+            transform: translateY(1px);
+        }
+
+        #up-btn    { grid-area: up; }
+        #left-btn  { grid-area: left; }
+        #right-btn { grid-area: right; }
+        #down-btn  { grid-area: down; }
+    </style>
+</head>
+<body>
+
+    <h1>Snake</h1>
+    <div id="game-container">
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+        
+        <div id="controls">
+            <button id="up-btn" class="control-btn">▲</button>
+            <button id="left-btn" class="control-btn">◀</button>
+            <button id="right-btn" class="control-btn">▶</button>
+            <button id="down-btn" class="control-btn">▼</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Game settings
+        const gridSize = 20; // 20 blocks across
+        const tileSize = canvas.width / gridSize; // 400 / 20 = 20px per tile
+        let speed = 7; // Game ticks per second
+
+        // Game state
+        let snake, food, velocity, score, isGameActive;
+
+        // Control lock
+        let changingDirection = false;
+
+        function initializeGame() {
+            // Start snake in the middle
+            snake = [
+                { x: 10, y: 10 }
+            ];
+            
+            // --- UPDATE ---
+            // Start the snake moving down immediately.
+            velocity = { x: 0, y: 1 }; 
+            
+            score = 0;
+            isGameActive = true;
+            generateFood();
+        }
+
+        function gameLoop() {
+            if (!isGameActive) {
+                drawGameOver();
+                return;
+            }
+
+            // Reset direction lock for the new frame
+            changingDirection = false;
+            
+            update();
+            draw();
+
+            setTimeout(gameLoop, 1000 / speed);
+        }
+
+        function update() {
+            // Calculate new head position
+            const head = { x: snake[0].x + velocity.x, y: snake[0].y + velocity.y };
+            snake.unshift(head); // Add new head
+
+            // --- Check Collisions ---
+
+            // 1. Wall collision
+            if (head.x < 0 || head.x >= gridSize || head.y < 0 || head.y >= gridSize) {
+                isGameActive = false;
+                return;
+            }
+
+            // 2. Self-collision
+            for (let i = 1; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    isGameActive = false;
+                    return;
+                }
+            }
+
+            // 3. Food collision
+            if (head.x === food.x && head.y === food.y) {
+                score++;
+                speed += 0.2; // Increase speed slightly
+                generateFood();
+            } else {
+                snake.pop(); // Remove tail (only if we didn't eat)
+            }
+        }
+
+        function draw() {
+            // Clear canvas (draw background)
+            ctx.fillStyle = '#2c3e50'; // Dark blue background
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw snake
+            snake.forEach((part, index) => {
+                ctx.fillStyle = (index === 0) ? '#2ecc71' : '#27ae60'; // Bright green head, darker body
+                ctx.fillRect(part.x * tileSize, part.y * tileSize, tileSize - 1, tileSize - 1);
+            });
+
+            // Draw food
+            ctx.fillStyle = '#e74c3c'; // Red food
+            ctx.fillRect(food.x * tileSize, food.y * tileSize, tileSize, tileSize);
+            
+            // Draw score
+            ctx.fillStyle = 'white';
+            ctx.font = '20px Arial';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText('Score: ' + score, 10, 10);
+        }
+
+        function drawGameOver() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = 'white';
+            ctx.font = '30px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('Game Over!', canvas.width / 2, canvas.height / 2 - 20);
+            ctx.font = '16px Arial';
+            ctx.fillText('Tap to Restart', canvas.width / 2, canvas.height / 2 + 20);
+        }
+
+        function generateFood() {
+            food = {
+                x: Math.floor(Math.random() * gridSize),
+                y: Math.floor(Math.random() * gridSize)
+            };
+            
+            // Ensure food doesn't spawn on the snake
+            for (const part of snake) {
+                if (part.x === food.x && part.y === food.y) {
+                    generateFood(); // Recursively try again
+                    break;
+                }
+            }
+        }
+        
+        function changeDirection(newVelocity) {
+            // Prevent 180-degree turns and multiple moves per frame
+            if (changingDirection) return;
+
+            const goingUp = velocity.y === -1;
+            const goingDown = velocity.y === 1;
+            const goingLeft = velocity.x === -1;
+            const goingRight = velocity.x === 1;
+
+            if (newVelocity.x === 1 && goingLeft) return;  // Can't go right if going left
+            if (newVelocity.x === -1 && goingRight) return; // Can't go left if going right
+            if (newVelocity.y === 1 && goingUp) return;    // Can't go down if going up
+            if (newVelocity.y === -1 && goingDown) return; // Can't go up if going down
+
+            velocity = newVelocity;
+            changingDirection = true;
+        }
+
+        // --- Event Listeners ---
+
+        // 1. Keyboard Controls
+        document.addEventListener('keydown', e => {
+            switch (e.key) {
+                case 'ArrowUp':
+                case 'w':
+                    changeDirection({ x: 0, y: -1 }); // Up
+                    break;
+                case 'ArrowDown':
+                case 's':
+                    changeDirection({ x: 0, y: 1 }); // Down
+                    break;
+                case 'ArrowLeft':
+                case 'a':
+                    changeDirection({ x: -1, y: 0 }); // Left
+                    break;
+                case 'ArrowRight':
+                case 'd':
+                    changeDirection({ x: 1, y: 0 }); // Right
+                    break;
+            }
+        });
+
+        // 2. Touch Controls
+        document.getElementById('up-btn').addEventListener('click', () => changeDirection({ x: 0, y: -1 }));
+        document.getElementById('down-btn').addEventListener('click', () => changeDirection({ x: 0, y: 1 }));
+        document.getElementById('left-btn').addEventListener('click', () => changeDirection({ x: -1, y: 0 }));
+        document.getElementById('right-btn').addEventListener('click', () => changeDirection({ x: 1, y: 0 }));
+
+        // 3. Restart Game (by tapping canvas)
+        canvas.addEventListener('click', () => {
+            if (!isGameActive) {
+                initializeGame();
+                gameLoop(); // Start the loop again
+            }
+        });
+
+        // --- Start the Game ---
+        initializeGame();
+        gameLoop();
+        
+    </script>
+
+</body>
+</html>
